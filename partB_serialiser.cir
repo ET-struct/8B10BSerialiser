@@ -1,0 +1,60 @@
+* partB_serialiser.cir — 8-stage driver + 2mm 5-seg RC wire + 5pF pad load
+.param VDD=1.8
+.param BR=100Meg
+.param TBIT={1/BR}
+
+* Power supply (measures total driver + channel + pad current)
+Vdd vdd 0 {VDD}
+
+* 8B/10B Bitstream input from Verilog
+Vin in 0 PWL file=pwl_stream.txt
+
+* Unit Inverter Subcircuit (scaled by multiplier M)
+.subckt inv_unit in out vdd gnd params: M=1
+Mp out in vdd vdd PM L=180n W=1u M={M}
+Mn out in gnd gnd NM L=180n W=500n M={M}
+.ends inv_unit
+
+* Stable MOSFET Models (1.8V CMOS, avoids Level 1 TOX solver crash)
+.model NM NMOS (Vto=0.4 Kp=120u Cgso=0.04f Cgdo=0.01f Cbd=0.04f Cbs=0.04f)
+.model PM PMOS (Vto=-0.4 Kp=60u Cgso=0.04f Cgdo=0.01f Cbd=0.04f Cbs=0.04f)
+
+* --- B1: 8-Stage Tapered Driver Chain (f = 3.9044) ---
+X1 in n1 vdd 0 inv_unit M=1
+X2 n1 n2 vdd 0 inv_unit M=3.9
+X3 n2 n3 vdd 0 inv_unit M=15.2
+X4 n3 n4 vdd 0 inv_unit M=59.5
+X5 n4 n5 vdd 0 inv_unit M=232
+X6 n5 n6 vdd 0 inv_unit M=907
+X7 n6 n7 vdd 0 inv_unit M=3542
+X8 n7 drv_out vdd 0 inv_unit M=13831
+
+* --- B2: 2mm On-Chip Wire (5-Segment RC Pi-Ladder: 1.6kOhm, 400fF) ---
+C_w0 drv_out 0 40f
+R_w1 drv_out w1 320
+C_w1 w1 0 80f
+R_w2 w1 w2 320
+C_w2 w2 0 80f
+R_w3 w2 w3 320
+C_w3 w3 0 80f
+R_w4 w3 w4 320
+C_w4 w4 0 80f
+R_w5 w4 pad 320
+C_w5 pad 0 40f
+
+* --- B2: 5 pF External Off-Chip Load ---
+Cpad pad 0 5p
+
+* --- Simulation & Eye Diagram Setup ---
+.tran 0 {200*TBIT} 0 {TBIT/50}
+.options baudrate={BR}
+.options delay={10*TBIT}
+
+* --- B4: Energy per Bit Measurements (measured over 150 bits: 20*TBIT to 170*TBIT) ---
+.meas TRAN E_total INTEG -V(vdd)*I(Vdd) FROM={20*TBIT} TO={170*TBIT}
+.meas TRAN E_bit_total PARAM E_total/150
+
+.meas TRAN E_pad INTEG V(pad)*max(0,I(Cpad)) FROM={20*TBIT} TO={170*TBIT}
+.meas TRAN E_bit_pad PARAM E_pad/150
+
+.end
